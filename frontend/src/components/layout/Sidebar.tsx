@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { Code2 } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { NAV_ITEMS } from '@/lib/nav'
+import { DatasetStatus } from './DatasetStatus'
 import { Logo } from './Logo'
 
 interface SidebarProps {
@@ -39,13 +40,10 @@ export function Sidebar({ onNavigate }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="border-t border-line px-2 pt-4">
-        <div className="mb-3 flex items-center gap-2 text-xs text-subtle">
-          <span className="size-1.5 rounded-full bg-amber-400" />
-          Demo mode · mock data
-        </div>
+      <div className="space-y-3 border-t border-line px-2 pt-4">
+        <DatasetStatus />
         <a
-          href="https://github.com/codekhush"
+          href="https://github.com/codekhush/datalens-ai"
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2 text-xs text-muted hover:text-fg"

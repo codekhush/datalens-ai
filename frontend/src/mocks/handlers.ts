@@ -1,0 +1,296 @@
+import { delay, http, HttpResponse } from 'msw'
+import type {
+  ChatEvent,
+  ChatRequest,
+  DocumentDetail,
+  DocumentInfo,
+  EvalRun,
+  FinancialRowInput,
+  GoldenQuestionInput,
+  AppSettings,
+} from '@/types/api'
+import { pickScenario } from './data/chat'
+import { sampleChunks } from './data/documents'
+import { exampleQuestions } from './data/examples'
+import { db, nextId, simulateIngestion } from './db'
+
+/**
+ * Mock backend: one handler per endpoint the real FastAPI app will expose.
+ * MSW's Service Worker catches the browser's fetch() calls to these URLs
+ * and answers with these functions instead of hitting a server.
+ *
+ * `await delay()` adds a realistic 100–400 ms network delay so loading
+ * states in the UI actually show up.
+ */
+
+const API = '/api'
+
+const notFound = (what: string) => HttpResponse.json({ detail: `${what} not found` }, { status: 404 })
+
+export const handlers = [
+  // ─── Meta ────────────────────────────────────────────────────────────────
+  http.get(`${API}/health`, () => HttpResponse.json({ status: 'ok', mode: 'mock' })),
+
+  http.get(`${API}/examples`, async () => {
+    await delay()
+    return HttpResponse.json(exampleQuestions)
+  }),
+
+  // ─── Chat (Server-Sent Events stream) ────────────────────────────────────
+  http.post(`${API}/chat`, async ({ request }) => {
+    const { question } = (await request.json()) as ChatRequest
+    const scenario = pickScenario(question)
+    const encoder = new TextEncoder()
+    const started = performance.now()
+
+    // An SSE message is the text `data: <payload>\n\n`.
+    const sse = (event: ChatEvent) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        // 1. Agent steps, one by one (sped up 3× so the demo feels snappy).
+        const trace = scenario.steps.map((s, i) => ({ ...s, id: `step_${i + 1}` }))
+        for (const step of trace) {
+          await delay(Math.max(150, step.latency_ms / 3))
+          controller.enqueue(sse({ type: 'step', step }))
+        }
+
+        // 2. Stream the answer text word by word, like an LLM would.
+        const words = scenario.answer.answer.split(/(\s+)/)
+        for (const word of words) {
+          await delay(12)
+          controller.enqueue(sse({ type: 'token', content: word }))
+        }
+
+        // 3. Final structured payload + metrics.
+        const input_tokens = 1800 + Math.round(Math.random() * 2500)
+        const output_tokens = 120 + Math.round(scenario.answer.answer.length / 4)
+        const strong = scenario.model === 'gpt-4o'
+        const cost_usd = strong
+          ? (input_tokens * 2.5 + output_tokens * 10) / 1e6
+          : (input_tokens * 0.15 + output_tokens * 0.6) / 1e6
+        const metrics = {
+          model: scenario.model,
+          latency_ms: Math.round(performance.now() - started),
+          input_tokens,
+          output_tokens,
+          cost_usd: +cost_usd.toFixed(5),
+        }
+        controller.enqueue(sse({ type: 'final', answer: scenario.answer, trace, metrics }))
+
+        // Log it so it shows up on the Insights page.
+        db.queryLogs.unshift({
+          id: nextId('q'),
+          question,
+          created_at: new Date().toISOString(),
+          model: metrics.model,
+          tools_used: scenario.answer.tools_used,
+          latency_ms: metrics.latency_ms,
+          input_tokens,
+          output_tokens,
+          cost_usd: metrics.cost_usd,
+          found: scenario.answer.found,
+          confidence: scenario.answer.confidence,
+        })
+        controller.close()
+      },
+    })
+
+    return new HttpResponse(stream, {
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+    })
+  }),
+
+  // ─── Documents (Library) ─────────────────────────────────────────────────
+  http.get(`${API}/documents`, async () => {
+    await delay()
+    return HttpResponse.json(db.documents)
+  }),
+
+  http.get(`${API}/documents/:id`, async ({ params }) => {
+    await delay()
+    const doc = db.documents.find((d) => d.id === params.id)
+    if (!doc) return notFound('Document')
+    const detail: DocumentDetail = {
+      ...doc,
+      chunk_preview: doc.status === 'indexed' ? sampleChunks(doc) : [],
+    }
+    return HttpResponse.json(detail)
+  }),
+
+  // Upload = multipart form: file + company + fiscal_year
+  http.post(`${API}/documents`, async ({ request }) => {
+    await delay(600)
+    const form = await request.formData()
+    const file = form.get('file')
+    const company = String(form.get('company') ?? '').trim()
+    const fiscal_year = String(form.get('fiscal_year') ?? '').trim()
+
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.pdf')) {
+      return HttpResponse.json({ detail: 'Please upload a PDF file.' }, { status: 422 })
+    }
+    if (!company || !fiscal_year) {
+      return HttpResponse.json({ detail: 'Company and fiscal year are required.' }, { status: 422 })
+    }
+    const id = `${company}_${fiscal_year}`.toLowerCase().replace(/\s+/g, '_')
+    if (db.documents.some((d) => d.id === id)) {
+      return HttpResponse.json({ detail: `A report for ${company} ${fiscal_year} already exists.` }, { status: 409 })
+    }
+
+    const doc: DocumentInfo = {
+      id,
+      company,
+      fiscal_year,
+      filename: file.name,
+      size_bytes: file.size,
+      status: 'queued',
+      pages: null,
+      chunks: null,
+      uploaded_at: new Date().toISOString(),
+      error: null,
+    }
+    db.documents.push(doc)
+    simulateIngestion(doc)
+    return HttpResponse.json(doc, { status: 201 })
+  }),
+
+  http.post(`${API}/documents/:id/reindex`, async ({ params }) => {
+    await delay()
+    const doc = db.documents.find((d) => d.id === params.id)
+    if (!doc) return notFound('Document')
+    simulateIngestion(doc)
+    return HttpResponse.json(doc, { status: 202 })
+  }),
+
+  http.delete(`${API}/documents/:id`, async ({ params }) => {
+    await delay()
+    const before = db.documents.length
+    db.documents = db.documents.filter((d) => d.id !== params.id)
+    if (db.documents.length === before) return notFound('Document')
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ─── Financials (Data) ───────────────────────────────────────────────────
+  http.get(`${API}/financials`, async () => {
+    await delay()
+    return HttpResponse.json(db.financials)
+  }),
+
+  http.post(`${API}/financials`, async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as FinancialRowInput
+    if (db.financials.some((r) => r.company === body.company && r.fiscal_year === body.fiscal_year)) {
+      return HttpResponse.json({ detail: `${body.company} ${body.fiscal_year} already exists.` }, { status: 409 })
+    }
+    const row = { ...body, id: Math.max(0, ...db.financials.map((r) => r.id)) + 1 }
+    db.financials.push(row)
+    return HttpResponse.json(row, { status: 201 })
+  }),
+
+  http.put(`${API}/financials/:id`, async ({ params, request }) => {
+    await delay()
+    const id = Number(params.id)
+    const idx = db.financials.findIndex((r) => r.id === id)
+    if (idx === -1) return notFound('Row')
+    const body = (await request.json()) as FinancialRowInput
+    db.financials[idx] = { ...body, id }
+    return HttpResponse.json(db.financials[idx])
+  }),
+
+  http.delete(`${API}/financials/:id`, async ({ params }) => {
+    await delay()
+    db.financials = db.financials.filter((r) => r.id !== Number(params.id))
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ─── Evals: golden questions ─────────────────────────────────────────────
+  http.get(`${API}/evals/questions`, async () => {
+    await delay()
+    return HttpResponse.json(db.golden)
+  }),
+
+  http.post(`${API}/evals/questions`, async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as GoldenQuestionInput
+    const q = { ...body, id: nextId('g') }
+    db.golden.push(q)
+    return HttpResponse.json(q, { status: 201 })
+  }),
+
+  http.put(`${API}/evals/questions/:id`, async ({ params, request }) => {
+    await delay()
+    const idx = db.golden.findIndex((q) => q.id === params.id)
+    if (idx === -1) return notFound('Question')
+    const body = (await request.json()) as GoldenQuestionInput
+    db.golden[idx] = { ...body, id: db.golden[idx].id }
+    return HttpResponse.json(db.golden[idx])
+  }),
+
+  http.delete(`${API}/evals/questions/:id`, async ({ params }) => {
+    await delay()
+    db.golden = db.golden.filter((q) => q.id !== params.id)
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ─── Evals: runs ─────────────────────────────────────────────────────────
+  http.get(`${API}/evals/runs`, async () => {
+    await delay()
+    return HttpResponse.json(db.evalRuns)
+  }),
+
+  http.get(`${API}/evals/runs/:id`, async ({ params }) => {
+    await delay()
+    const run = db.evalRuns.find((r) => r.id === params.id)
+    return run ? HttpResponse.json(run) : notFound('Run')
+  }),
+
+  // Start a run with the current settings; it "finishes" after a few seconds.
+  http.post(`${API}/evals/runs`, async ({ request }) => {
+    await delay()
+    const { name } = (await request.json()) as { name: string }
+    const s = db.settings
+    const run: EvalRun = {
+      id: nextId('run'),
+      name: name || `Run ${db.evalRuns.length + 1}`,
+      config: { chunk_size: 800, top_k: s.top_k, grounding_check: s.grounding_check, model: s.default_model },
+      status: 'running',
+      started_at: new Date().toISOString(),
+      finished_at: null,
+      metrics: null,
+      results: [],
+    }
+    db.evalRuns.push(run)
+    setTimeout(() => {
+      const base = db.evalRuns[db.evalRuns.length - 2]?.metrics
+      const jitter = () => (Math.random() - 0.5) * 0.08
+      run.status = 'completed'
+      run.finished_at = new Date().toISOString()
+      run.metrics = base && {
+        ...base,
+        answer_correctness: +Math.min(1, base.answer_correctness + jitter()).toFixed(2),
+        faithfulness: +Math.min(1, base.faithfulness + jitter()).toFixed(2),
+        retrieval_hit_rate: +Math.min(1, base.retrieval_hit_rate + jitter()).toFixed(2),
+      }
+      run.results = db.evalRuns[1].results
+    }, 8000)
+    return HttpResponse.json(run, { status: 202 })
+  }),
+
+  // ─── Insights ────────────────────────────────────────────────────────────
+  http.get(`${API}/insights/queries`, async () => {
+    await delay()
+    return HttpResponse.json(db.queryLogs)
+  }),
+
+  // ─── Settings ────────────────────────────────────────────────────────────
+  http.get(`${API}/settings`, async () => {
+    await delay()
+    return HttpResponse.json(db.settings)
+  }),
+
+  http.put(`${API}/settings`, async ({ request }) => {
+    await delay()
+    db.settings = { ...db.settings, ...((await request.json()) as Partial<AppSettings>) }
+    return HttpResponse.json(db.settings)
+  }),
+]
