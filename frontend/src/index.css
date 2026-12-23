@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens.
+ * Tailwind v4 reads `@theme` and turns every variable into utility classes,
+ * e.g. --color-accent → `bg-accent`, `text-accent`, `border-accent`.
+ * Change a colour here and the whole app follows.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg: #09090b;          /* page background (near-black) */
+  --color-panel: #111113;       /* cards, sidebar */
+  --color-panel-2: #18181b;     /* hover / raised surfaces */
+  --color-line: #27272a;        /* borders */
+  --color-fg: #fafafa;          /* primary text */
+  --color-muted: #a1a1aa;       /* secondary text */
+  --color-subtle: #71717a;      /* hints, placeholders */
+
+  --color-accent: #10b981;      /* the single emerald accent */
+  --color-accent-strong: #34d399;
+  --color-accent-soft: rgb(16 185 129 / 0.12);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+  }
+
+  ::selection {
+    @apply bg-accent/30;
+  }
+}
