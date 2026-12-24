@@ -8,6 +8,8 @@ interface AgentTraceProps {
   steps: TraceStep[]
   /** True while the agent is still working — the trace stays expanded and shows a spinner. */
   live: boolean
+  /** Start expanded (e.g. in a detail view). */
+  defaultOpen?: boolean
 }
 
 /** Icon + label for each kind of step in the LangGraph agent. */
@@ -22,8 +24,8 @@ function describe(step: TraceStep) {
   return { icon: Sparkles, label: 'Answer' }
 }
 
-export function AgentTrace({ steps, live }: AgentTraceProps) {
-  const [open, setOpen] = useState(false)
+export function AgentTrace({ steps, live, defaultOpen = false }: AgentTraceProps) {
+  const [open, setOpen] = useState(defaultOpen)
   const expanded = open || live
   const total = steps.reduce((sum, s) => sum + s.latency_ms, 0)
 

@@ -119,6 +119,9 @@ export function pickScenario(question: string): ChatScenario {
   if (/poem|joke|recipe|weather|song/.test(q)) return offTopic
   if (/wipro|hcl|reliance|tech mahindra|fy2[5-9]/.test(q)) return notFound
   if (/hdfc/.test(q)) return mixed
-  if (/compare|growth|revenue|margin|profit/.test(q)) return compareRevenue
+  // Check "risk/strategy" (document questions) BEFORE numeric keywords —
+  // "growth risks" contains "growth" but is a document question.
+  if (/risk|strateg|describe|said|say/.test(q)) return risks
+  if (/compare|growth|revenue|margin|profit|highest|eps|employees/.test(q)) return compareRevenue
   return risks
 }

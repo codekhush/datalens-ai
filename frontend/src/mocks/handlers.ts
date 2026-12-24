@@ -91,6 +91,7 @@ export const handlers = [
           cost_usd: metrics.cost_usd,
           found: scenario.answer.found,
           confidence: scenario.answer.confidence,
+          trace,
         })
         controller.close()
       },

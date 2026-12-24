@@ -1,5 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useReducer, useRef } from 'react'
 import { streamChat } from '@/lib/chat'
+import { queryKeys } from '@/lib/queryClient'
 import type { Answer, ChatEvent, ChatMetrics, TraceStep } from '@/types/api'
 
 /** Max characters per question (guardrail, spec §6.4). The backend enforces it too. */
@@ -101,6 +103,7 @@ export function useChat() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState)
   // useRef keeps the AbortController between renders without causing re-renders.
   const abortRef = useRef<AbortController | null>(null)
+  const queryClient = useQueryClient()
 
   const last = state.messages.at(-1)
   const isBusy = last?.role === 'assistant' && (last.status === 'thinking' || last.status === 'streaming')
@@ -131,7 +134,11 @@ export function useChat() {
       try {
         await streamChat(
           { question, session_id: state.sessionId },
-          (event) => dispatch({ type: 'event', id: assistantId, event }),
+          (event) => {
+            dispatch({ type: 'event', id: assistantId, event })
+            // The backend logs every answered question — refresh the Insights data.
+            if (event.type === 'final') queryClient.invalidateQueries({ queryKey: queryKeys.queryLogs })
+          },
           controller.signal,
         )
       } catch (err) {
@@ -141,7 +148,7 @@ export function useChat() {
         abortRef.current = null
       }
     },
-    [isBusy, state.sessionId],
+    [isBusy, state.sessionId, queryClient],
   )
 
   const stop = useCallback(() => abortRef.current?.abort(), [])

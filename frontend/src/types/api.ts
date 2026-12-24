@@ -195,6 +195,8 @@ export interface QueryLog {
   cost_usd: number
   found: boolean
   confidence: Confidence
+  /** Agent steps for this query; null for older logs recorded without a trace. */
+  trace: TraceStep[] | null
 }
 
 // ─── Settings & auth ───────────────────────────────────────────────────────
