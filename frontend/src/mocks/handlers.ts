@@ -187,12 +187,35 @@ export const handlers = [
     return HttpResponse.json(row, { status: 201 })
   }),
 
+  // Bulk upsert from CSV: match on (company, fiscal_year) → update, else create.
+  // Registered before `/financials/:id` routes; the paths can't collide anyway (POST vs PUT).
+  http.post(`${API}/financials/import`, async ({ request }) => {
+    await delay(500)
+    const { rows } = (await request.json()) as { rows: FinancialRowInput[] }
+    let created = 0
+    let updated = 0
+    for (const row of rows) {
+      const existing = db.financials.find((r) => r.company === row.company && r.fiscal_year === row.fiscal_year)
+      if (existing) {
+        Object.assign(existing, row)
+        updated++
+      } else {
+        db.financials.push({ ...row, id: Math.max(0, ...db.financials.map((r) => r.id)) + 1 })
+        created++
+      }
+    }
+    return HttpResponse.json({ created, updated })
+  }),
+
   http.put(`${API}/financials/:id`, async ({ params, request }) => {
     await delay()
     const id = Number(params.id)
     const idx = db.financials.findIndex((r) => r.id === id)
     if (idx === -1) return notFound('Row')
     const body = (await request.json()) as FinancialRowInput
+    if (db.financials.some((r) => r.id !== id && r.company === body.company && r.fiscal_year === body.fiscal_year)) {
+      return HttpResponse.json({ detail: `${body.company} ${body.fiscal_year} already exists.` }, { status: 409 })
+    }
     db.financials[idx] = { ...body, id }
     return HttpResponse.json(db.financials[idx])
   }),

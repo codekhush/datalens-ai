@@ -7,6 +7,7 @@ import type {
   FinancialRowInput,
   GoldenQuestion,
   GoldenQuestionInput,
+  ImportResult,
   QueryLog,
 } from '@/types/api'
 import { config } from './config'
@@ -78,6 +79,8 @@ export const api = {
     update: (id: number, row: FinancialRowInput) =>
       request<FinancialRow>(`/financials/${id}`, { method: 'PUT', body: json(row) }),
     remove: (id: number) => request<void>(`/financials/${id}`, { method: 'DELETE' }),
+    importRows: (rows: FinancialRowInput[]) =>
+      request<ImportResult>('/financials/import', { method: 'POST', body: json({ rows }) }),
   },
 
   evals: {

@@ -120,6 +120,12 @@ export interface FinancialRow {
 /** Body for create/update — the server assigns `id`. */
 export type FinancialRowInput = Omit<FinancialRow, 'id'>
 
+/** Result of POST /financials/import — rows are upserted by (company, fiscal_year). */
+export interface ImportResult {
+  created: number
+  updated: number
+}
+
 // ─── Evals (spec §9) ───────────────────────────────────────────────────────
 
 export type QuestionCategory = 'document' | 'sql' | 'mixed' | 'unanswerable'
