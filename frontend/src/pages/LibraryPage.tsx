@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input, Select } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { useAuth } from '@/hooks/useAuth'
 import { useDeleteDocument, useDocuments, useReindexDocument } from '@/hooks/useDocuments'
 import { formatBytes, formatNumber } from '@/lib/format'
 import type { DocumentInfo, DocumentStatus } from '@/types/api'
@@ -19,6 +20,7 @@ export function LibraryPage() {
   const { data: docs = [], isPending, isError, error } = useDocuments()
   const reindex = useReindexDocument()
   const remove = useDeleteDocument()
+  const { requireAdmin } = useAuth()
 
   // The open document lives in the URL (?doc=tcs_fy24), so a detail view can be linked/bookmarked
   // and the browser's Back button closes it.
@@ -78,7 +80,7 @@ export function LibraryPage() {
         title="Library"
         description="Annual report PDFs the agent searches. Upload, re-index or remove reports."
         actions={
-          <Button variant="primary" onClick={() => setUploadOpen(true)}>
+          <Button variant="primary" onClick={() => requireAdmin(() => setUploadOpen(true))}>
             <Plus className="size-4" />
             Upload PDF
           </Button>
@@ -178,7 +180,7 @@ export function LibraryPage() {
                         title="Re-index"
                         aria-label={`Re-index ${d.filename}`}
                         disabled={d.status === 'queued' || d.status === 'parsing'}
-                        onClick={() => doReindex(d)}
+                        onClick={() => requireAdmin(() => doReindex(d))}
                       >
                         <RefreshCw className="size-3.5" />
                       </Button>
@@ -188,7 +190,7 @@ export function LibraryPage() {
                         title="Delete"
                         aria-label={`Delete ${d.filename}`}
                         className="hover:text-red-300"
-                        onClick={() => setToDelete(d)}
+                        onClick={() => requireAdmin(() => setToDelete(d))}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -214,8 +216,8 @@ export function LibraryPage() {
           <DocumentDetail
             id={selectedId}
             reindexing={reindex.isPending}
-            onReindex={() => selected && doReindex(selected)}
-            onDelete={() => selected && setToDelete(selected)}
+            onReindex={() => selected && requireAdmin(() => doReindex(selected))}
+            onDelete={() => selected && requireAdmin(() => setToDelete(selected))}
           />
         )}
       </Dialog>

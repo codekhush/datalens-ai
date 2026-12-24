@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { Code2 } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { NAV_ITEMS } from '@/lib/nav'
+import { AuthStatus } from './AuthStatus'
 import { DatasetStatus } from './DatasetStatus'
 import { Logo } from './Logo'
 
@@ -42,6 +43,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
 
       <div className="space-y-3 border-t border-line px-2 pt-4">
         <DatasetStatus />
+        <AuthStatus />
         <a
           href="https://github.com/codekhush/datalens-ai"
           target="_blank"

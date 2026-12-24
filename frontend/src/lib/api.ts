@@ -1,5 +1,8 @@
 import type {
   AppSettings,
+  AuthUser,
+  LoginRequest,
+  LoginResponse,
   DocumentDetail,
   DocumentInfo,
   EvalRun,
@@ -10,7 +13,9 @@ import type {
   ImportResult,
   QueryLog,
 } from '@/types/api'
+import { clearToken, getToken } from './auth'
 import { config } from './config'
+import { queryClient, queryKeys } from './queryClient'
 
 /** Thrown for any non-2xx response, carrying FastAPI's `detail` message. */
 export class ApiError extends Error {
@@ -28,14 +33,24 @@ export class ApiError extends Error {
  */
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const isForm = init.body instanceof FormData
+  const token = getToken()
   const res = await fetch(`${config.apiUrl}/api${path}`, {
     ...init,
     headers: {
       // FormData sets its own multipart Content-Type (with boundary), so don't override it.
       ...(isForm || !init.body ? {} : { 'Content-Type': 'application/json' }),
+      // Attach the admin token (if logged in) to every request. Public endpoints ignore it.
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
   })
+
+  // A 401 while we *had* a token means it's no longer valid (expired / revoked):
+  // forget it so the UI falls back to visitor mode.
+  if (res.status === 401 && token) {
+    clearToken()
+    queryClient.setQueryData(queryKeys.me, null)
+  }
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
@@ -57,6 +72,11 @@ const json = (body: unknown) => JSON.stringify(body)
 /** Typed API surface, grouped by resource. Components never call fetch() directly. */
 export const api = {
   health: () => request<{ status: string; mode?: string }>('/health'),
+
+  auth: {
+    login: (body: LoginRequest) => request<LoginResponse>('/auth/login', { method: 'POST', body: json(body) }),
+    me: () => request<AuthUser>('/auth/me'),
+  },
   examples: () => request<string[]>('/examples'),
 
   documents: {

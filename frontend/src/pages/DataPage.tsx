@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Select } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { useAuth } from '@/hooks/useAuth'
 import { useDeleteFinancial, useFinancials, useUpdateFinancial } from '@/hooks/useFinancials'
 import { seriesColor } from '@/lib/chartColors'
 import { cn } from '@/lib/cn'
@@ -18,6 +19,7 @@ export function DataPage() {
   const { data: rows = [], isPending, isError, error } = useFinancials()
   const remove = useDeleteFinancial()
   const update = useUpdateFinancial()
+  const { requireAdmin } = useAuth()
 
   const [metricKey, setMetricKey] = useState<(typeof METRICS)[number]['key']>('revenue_cr')
   const [company, setCompany] = useState('all')
@@ -69,13 +71,13 @@ export function DataPage() {
         description="The financials table the query_sql tool reads. Amounts in ₹ crore."
         actions={
           <>
-            <Button onClick={() => setImportOpen(true)}>
+            <Button onClick={() => requireAdmin(() => setImportOpen(true))}>
               <Upload className="size-4" /> Import
             </Button>
             <Button onClick={exportCsv} disabled={visible.length === 0}>
               <Download className="size-4" /> Export
             </Button>
-            <Button variant="primary" onClick={() => setForm({ editing: null })}>
+            <Button variant="primary" onClick={() => requireAdmin(() => setForm({ editing: null }))}>
               <Plus className="size-4" /> Add row
             </Button>
           </>
@@ -192,7 +194,7 @@ export function DataPage() {
                   })}
                   <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" aria-label={`Edit ${r.company} ${r.fiscal_year}`} onClick={() => setForm({ editing: r })}>
+                      <Button size="sm" variant="ghost" aria-label={`Edit ${r.company} ${r.fiscal_year}`} onClick={() => requireAdmin(() => setForm({ editing: r }))}>
                         <Pencil className="size-3.5" />
                       </Button>
                       <Button
@@ -200,7 +202,7 @@ export function DataPage() {
                         variant="ghost"
                         aria-label={`Delete ${r.company} ${r.fiscal_year}`}
                         className="hover:text-red-300"
-                        onClick={() => setToDelete(r)}
+                        onClick={() => requireAdmin(() => setToDelete(r))}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>

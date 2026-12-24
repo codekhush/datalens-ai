@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import App from './App'
+import { AuthProvider } from './components/auth/AuthProvider'
 import { config } from './lib/config'
 import { queryClient } from './lib/queryClient'
 import './index.css'
@@ -23,7 +24,9 @@ enableMocking().then(() => {
     <StrictMode>
       {/* Makes the query cache available to every component via hooks */}
       <QueryClientProvider client={queryClient}>
-        <App />
+        <AuthProvider>
+          <App />
+        </AuthProvider>
         {/* Renders toast notifications triggered anywhere via toast() */}
         <Toaster theme="dark" position="bottom-right" richColors closeButton />
       </QueryClientProvider>

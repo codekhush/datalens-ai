@@ -9,6 +9,7 @@ import type {
   GoldenQuestionInput,
   AppSettings,
 } from '@/types/api'
+import { MOCK_ADMIN, issueToken, userFromToken } from './data/auth'
 import { pickScenario } from './data/chat'
 import { sampleChunks } from './data/documents'
 import { exampleQuestions } from './data/examples'
@@ -27,7 +28,41 @@ const API = '/api'
 
 const notFound = (what: string) => HttpResponse.json({ detail: `${what} not found` }, { status: 404 })
 
+const bearer = (request: Request) => request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null
+
+/** Writes anyone may do: asking a question and logging in. Everything else that changes data needs admin. */
+const PUBLIC_WRITES = [`${API}/chat`, `${API}/auth/login`]
+
 export const handlers = [
+  // ─── Auth guard ("middleware") ───────────────────────────────────────────
+  // MSW tries handlers in order. This one matches every request first: if it's a
+  // write without a valid admin token it answers 401; otherwise it returns nothing,
+  // and MSW moves on to the real handler below. The real backend does the same with
+  // a FastAPI dependency — hiding buttons in the UI is convenience, THIS is security.
+  http.all(`${API}/*`, ({ request }) => {
+    const path = new URL(request.url).pathname
+    const isWrite = request.method !== 'GET'
+    if (isWrite && !PUBLIC_WRITES.includes(path) && !userFromToken(bearer(request))) {
+      return HttpResponse.json({ detail: 'Admin login required.' }, { status: 401 })
+    }
+  }),
+
+  http.post(`${API}/auth/login`, async ({ request }) => {
+    await delay(400)
+    const { username, password } = (await request.json()) as { username: string; password: string }
+    if (username !== MOCK_ADMIN.username || password !== MOCK_ADMIN.password) {
+      return HttpResponse.json({ detail: 'Incorrect username or password.' }, { status: 401 })
+    }
+    return HttpResponse.json({ access_token: issueToken(username), token_type: 'bearer' })
+  }),
+
+  http.get(`${API}/auth/me`, ({ request }) => {
+    const username = userFromToken(bearer(request))
+    return username
+      ? HttpResponse.json({ username, role: 'admin' })
+      : HttpResponse.json({ detail: 'Not authenticated' }, { status: 401 })
+  }),
+
   // ─── Meta ────────────────────────────────────────────────────────────────
   http.get(`${API}/health`, () => HttpResponse.json({ status: 'ok', mode: 'mock' })),
 
@@ -320,7 +355,14 @@ export const handlers = [
 
   http.put(`${API}/settings`, async ({ request }) => {
     await delay()
-    db.settings = { ...db.settings, ...((await request.json()) as Partial<AppSettings>) }
+    const patch = (await request.json()) as Partial<AppSettings>
+    if (patch.top_k !== undefined && (patch.top_k < 1 || patch.top_k > 20)) {
+      return HttpResponse.json({ detail: 'top_k must be between 1 and 20.' }, { status: 422 })
+    }
+    if (patch.max_tool_calls !== undefined && (patch.max_tool_calls < 1 || patch.max_tool_calls > 10)) {
+      return HttpResponse.json({ detail: 'max_tool_calls must be between 1 and 10.' }, { status: 422 })
+    }
+    db.settings = { ...db.settings, ...patch }
     return HttpResponse.json(db.settings)
   }),
 ]

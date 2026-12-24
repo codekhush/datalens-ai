@@ -2,6 +2,7 @@ import { Loader2, Play } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Field'
+import { useAuth } from '@/hooks/useAuth'
 import { useEvalRuns, useGoldenQuestions } from '@/hooks/useEvals'
 import { cn } from '@/lib/cn'
 import { EVAL_METRICS, formatMetric } from '@/lib/evals'
@@ -18,6 +19,7 @@ export function RunsTab() {
   const { data: runs = [], isPending } = useEvalRuns()
   const { data: questions = [] } = useGoldenQuestions()
   const [startOpen, setStartOpen] = useState(false)
+  const { requireAdmin } = useAuth()
 
   // Selected runs to compare. null = "use the default": B = newest run, A = the one before it.
   const [aId, setAId] = useState<string | null>(null)
@@ -32,7 +34,7 @@ export function RunsTab() {
         <p className="text-sm text-muted">
           {runs.length} run{runs.length === 1 ? '' : 's'} · each run scores every golden question
         </p>
-        <Button variant="primary" onClick={() => setStartOpen(true)} disabled={runs.some((r) => r.status === 'running')}>
+        <Button variant="primary" onClick={() => requireAdmin(() => setStartOpen(true))} disabled={runs.some((r) => r.status === 'running')}>
           <Play className="size-3.5" /> Run eval
         </Button>
       </div>

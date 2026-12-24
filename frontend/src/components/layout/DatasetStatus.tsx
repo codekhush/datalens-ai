@@ -15,7 +15,7 @@ export function DatasetStatus() {
     <div className="space-y-1.5 text-xs">
       <div className="flex items-center gap-2 text-subtle">
         <span className={`size-1.5 rounded-full ${config.useMocks ? 'bg-amber-400' : 'bg-accent'}`} />
-        {config.useMocks ? 'Demo mode · mock API' : 'Live API'}
+        {config.useMocks ? 'Mock API (in-browser)' : 'Live API'}
       </div>
       <div className="text-muted">
         {isPending && 'Loading dataset…'}

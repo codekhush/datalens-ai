@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useAuth } from '@/hooks/useAuth'
 import { useDeleteQuestion, useGoldenQuestions } from '@/hooks/useEvals'
 import { cn } from '@/lib/cn'
 import { CATEGORIES } from '@/lib/evals'
@@ -13,6 +14,7 @@ import { QuestionFormDialog } from './QuestionFormDialog'
 export function GoldenSetTab() {
   const { data: questions = [], isPending, isError, error } = useGoldenQuestions()
   const remove = useDeleteQuestion()
+  const { requireAdmin } = useAuth()
   const [filter, setFilter] = useState<'all' | QuestionCategory>('all')
   const [form, setForm] = useState<{ editing: GoldenQuestion | null } | null>(null)
   const [toDelete, setToDelete] = useState<GoldenQuestion | null>(null)
@@ -54,7 +56,7 @@ export function GoldenSetTab() {
           {visible.length} question{visible.length === 1 ? '' : 's'}
           {filter !== 'all' && ` in ${CATEGORIES.find((c) => c.key === filter)?.label}`}
         </p>
-        <Button variant="primary" onClick={() => setForm({ editing: null })}>
+        <Button variant="primary" onClick={() => requireAdmin(() => setForm({ editing: null }))}>
           <Plus className="size-4" /> Add question
         </Button>
       </div>
@@ -117,10 +119,10 @@ export function GoldenSetTab() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
-                    <Button size="sm" variant="ghost" aria-label="Edit question" onClick={() => setForm({ editing: q })}>
+                    <Button size="sm" variant="ghost" aria-label="Edit question" onClick={() => requireAdmin(() => setForm({ editing: q }))}>
                       <Pencil className="size-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" aria-label="Delete question" className="hover:text-red-300" onClick={() => setToDelete(q)}>
+                    <Button size="sm" variant="ghost" aria-label="Delete question" className="hover:text-red-300" onClick={() => requireAdmin(() => setToDelete(q))}>
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>

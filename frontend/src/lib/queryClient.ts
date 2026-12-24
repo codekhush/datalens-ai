@@ -17,6 +17,7 @@ export const queryClient = new QueryClient({
 
 /** Query keys in one place so invalidation can't drift out of sync with reads. */
 export const queryKeys = {
+  me: ['auth', 'me'] as const,
   examples: ['examples'] as const,
   documents: ['documents'] as const,
   document: (id: string) => ['documents', id] as const,

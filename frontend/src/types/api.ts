@@ -220,6 +220,12 @@ export interface LoginResponse {
   token_type: 'bearer'
 }
 
+/** GET /auth/me — who the current token belongs to. */
+export interface AuthUser {
+  username: string
+  role: 'admin'
+}
+
 // ─── Misc ──────────────────────────────────────────────────────────────────
 
 /** Error body FastAPI returns on 4xx/5xx: `{ "detail": "..." }`. */
