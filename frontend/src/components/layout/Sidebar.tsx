@@ -45,7 +45,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
         <DatasetStatus />
         <AuthStatus />
         <a
-          href="https://github.com/codekhush/datalens-ai"
+          href="https://github.com/codekhush/datalens-rag-khush"
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2 text-xs text-muted hover:text-fg"
