@@ -25,7 +25,12 @@ export function Dialog({ open, onClose, title, description, children, placement 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (open && !el.open) el.showModal()
+    if (open && !el.open) {
+      el.showModal()
+      // showModal() focuses the first focusable element — our ✕ button. For forms, the first
+      // field is more useful, so move focus there (falls back to the default if there's none).
+      el.querySelector<HTMLElement>('form input:not([type=file]), form textarea, form select')?.focus()
+    }
     if (!open && el.open) el.close()
   }, [open])
 

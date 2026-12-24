@@ -1,21 +1,44 @@
-import { ComingSoon } from '@/components/ui/ComingSoon'
+import { useSearchParams } from 'react-router'
+import { GoldenSetTab } from '@/components/evals/GoldenSetTab'
+import { RunsTab } from '@/components/evals/RunsTab'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { NAV_ITEMS } from '@/lib/nav'
+import { cn } from '@/lib/cn'
 
-const nav = NAV_ITEMS[3]
+const TABS = [
+  { key: 'runs', label: 'Runs' },
+  { key: 'golden', label: 'Golden set' },
+] as const
 
 export function EvalsPage() {
+  // Active tab lives in the URL (?tab=golden) so it survives refresh and can be linked.
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'golden' ? 'golden' : 'runs'
+
   return (
     <>
-      <PageHeader title={nav.label} description={nav.description} />
-      <ComingSoon
-        icon={nav.icon}
-        features={[
-          'Golden question set (create / edit / delete)',
-          'Run an evaluation against the current config',
-          'Compare two runs side by side',
-        ]}
+      <PageHeader
+        title="Evals"
+        description="Measure the agent on questions with known answers — and see whether a change actually helped."
       />
+      <div className="border-b border-line px-6">
+        <div role="tablist" className="-mb-px flex gap-5">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => setParams(t.key === 'runs' ? {} : { tab: t.key })}
+              className={cn(
+                'border-b-2 py-2.5 text-sm transition-colors',
+                tab === t.key ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="p-6">{tab === 'runs' ? <RunsTab /> : <GoldenSetTab />}</div>
     </>
   )
 }

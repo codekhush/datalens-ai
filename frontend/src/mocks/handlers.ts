@@ -294,7 +294,13 @@ export const handlers = [
         faithfulness: +Math.min(1, base.faithfulness + jitter()).toFixed(2),
         retrieval_hit_rate: +Math.min(1, base.retrieval_hit_rate + jitter()).toFixed(2),
       }
-      run.results = db.evalRuns[1].results
+      // Per-question scores: previous run's results with some noise, so the comparison has something to show.
+      const prev = db.evalRuns[db.evalRuns.length - 2]?.results ?? []
+      run.results = prev.map((r) => ({
+        ...r,
+        correctness: +Math.min(1, Math.max(0, r.correctness + (Math.random() - 0.5) * 0.3)).toFixed(2),
+        retrieval_hit: Math.random() < 0.85 ? r.retrieval_hit : !r.retrieval_hit,
+      }))
     }, 8000)
     return HttpResponse.json(run, { status: 202 })
   }),
